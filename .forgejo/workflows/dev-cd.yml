@@ -22,12 +22,11 @@ jobs:
       - name: Build and push dev image
         env:
           IMAGE: git.tryst.online/potato/message-gateway
-          REGISTRY_AUTH_FILE: ${{ env.HOME }}/.config/containers/auth.json
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           podman build -t "${IMAGE}:dev" -t "${IMAGE}:${SHORT_SHA}" .
-          podman push --authfile "${REGISTRY_AUTH_FILE}" "${IMAGE}:dev"
-          podman push --authfile "${REGISTRY_AUTH_FILE}" "${IMAGE}:${SHORT_SHA}"
+          podman push --authfile "${REGISTRY_AUTH_FILE:-$HOME/.config/containers/auth.json}" "${IMAGE}:dev"
+          podman push --authfile "${REGISTRY_AUTH_FILE:-$HOME/.config/containers/auth.json}" "${IMAGE}:${SHORT_SHA}"
 
       - name: Deploy to clinic-dev and verify health
-        run: "$HOME/stacks/clinic-dev/deploy.sh" message-gateway
+        run: ~/stacks/clinic-dev/deploy.sh message-gateway
