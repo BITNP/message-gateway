@@ -1,4 +1,4 @@
-name: Dev CI/CD (fedora-dev)
+name: Dev CI/CD (prod runner -> dev)
 
 on:
   push:
@@ -10,23 +10,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    runs-on: fedora-ccd1
+  test-and-deploy:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
       - name: Run unit tests
         run: go test ./...
 
-      - name: Build and push dev image
+      - name: Build, push, and deploy on fedora-dev
         env:
-          IMAGE: git.tryst.online/potato/message-gateway
+          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
         run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          podman build -t "${IMAGE}:dev" -t "${IMAGE}:${SHORT_SHA}" .
-          podman push --authfile "${REGISTRY_AUTH_FILE:-$HOME/.config/containers/auth.json}" "${IMAGE}:dev"
-          podman push --authfile "${REGISTRY_AUTH_FILE:-$HOME/.config/containers/auth.json}" "${IMAGE}:${SHORT_SHA}"
-
-      - name: Deploy to clinic-dev and verify health
-        run: ~/stacks/clinic-dev/deploy.sh message-gateway
+          command -v ssh >/dev/null || (apt-get update -qq && apt-get install -y -qq openssh-client >/dev/null)
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf "%s\n" "${DEV_SSH_KEY}" > ~/.ssh/dev_cd
+          chmod 600 ~/.ssh/dev_cd
+          printf "%s\n" "172.26.10.20 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN88r9d6yI6wH7cC7JcH4kmFktgULy87pDJRizsGNFHs" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/dev_cd -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts             potato@172.26.10.20 "message-gateway ${GITHUB_SHA}"
